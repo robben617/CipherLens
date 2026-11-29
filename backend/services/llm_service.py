@@ -28,7 +28,7 @@ logger = logging.getLogger("cipherlens.llm")
 
 TIMEOUT_DEFAULT = 20.0
 RETRY_FACTOR = 1.5
-MAX_TOKENS_DEFAULT = 800
+MAX_TOKENS_DEFAULT = 1600
 QUESTION_LOG_LIMIT = 80
 
 
@@ -666,6 +666,18 @@ async def _chat_collect(messages, values, timeout, tools=None):
     return "".join(text_parts), [calls[key] for key in sorted(calls)]
 
 
+async def _chat_collect_retry(messages, values, tools=None):
+    """非流式收集也做一次重试：现场短暂抖动不应直接把回答打成「本地讲解」。"""
+    for attempt in (1, 2):
+        timeout = values["timeout"] * (RETRY_FACTOR if attempt == 2 else 1.0)
+        try:
+            return await _chat_collect(messages, values, timeout, tools)
+        except LLMUnavailable as error:
+            if error.code == "llm_tools_unsupported" or not error.retryable or attempt == 2:
+                raise
+            logger.warning("llm collect retry code=%s attempt=%s", error.code, attempt)
+
+
 def _emit_blocks(blocks):
     """把四块结构切成 block/token 事件；与本地模板的节奏一致。"""
     for block in blocks:
@@ -873,15 +885,15 @@ async def stream_agent_answer(trace, step_index, question, override=None, web_re
     try:
         for round_index in range(2):
             try:
-                text, calls = await _chat_collect(
-                    messages, values, values["timeout"], tools if tools else None
+                text, calls = await _chat_collect_retry(
+                    messages, values, tools if tools else None
                 )
             except LLMUnavailable as error:
                 if error.code == "llm_tools_unsupported" and tools:
                     # 能力探测失败：同一轮不带 tools 再问一次，工具结果仍在上下文里
                     tools = None
                     logger.warning("llm tools unsupported, fallback without tools")
-                    text, calls = await _chat_collect(messages, values, values["timeout"], None)
+                    text, calls = await _chat_collect_retry(messages, values, None)
                 else:
                     raise
 
@@ -921,7 +933,7 @@ async def stream_agent_answer(trace, step_index, question, override=None, web_re
 
             # 两轮工具都用完后，强制不带工具收尾，避免模型继续调用导致空回答
             if round_index == 1:
-                text, _ = await _chat_collect(messages, values, values["timeout"], None)
+                text, _ = await _chat_collect_retry(messages, values, None)
                 final_text = text
                 break
     except LLMUnavailable as error:
@@ -1076,11 +1088,11 @@ async def stream_agent_page_answer(page, clean, question, override=None, web_res
     try:
         for round_index in range(2):
             try:
-                text, calls = await _chat_collect(messages, values, values["timeout"], tools)
+                text, calls = await _chat_collect_retry(messages, values, tools)
             except LLMUnavailable as error:
                 if error.code == "llm_tools_unsupported":
                     tools = None
-                    text, calls = await _chat_collect(messages, values, values["timeout"], None)
+                    text, calls = await _chat_collect_retry(messages, values, None)
                 else:
                     raise
 
@@ -1118,7 +1130,7 @@ async def stream_agent_page_answer(page, clean, question, override=None, web_res
                 )
 
             if round_index == 1:
-                text, _ = await _chat_collect(messages, values, values["timeout"], None)
+                text, _ = await _chat_collect_retry(messages, values, None)
                 final_text = text
                 break
     except LLMUnavailable as error:
