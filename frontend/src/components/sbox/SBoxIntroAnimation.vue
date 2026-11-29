@@ -446,7 +446,7 @@ onBeforeUnmount(() => {
 }
 
 .sba__token--out {
-  top: calc(50% - 12px);
+  top: calc(50% - 26px);
   transform: translate(calc(-50% - 18px), -50%);
 }
 
@@ -459,7 +459,7 @@ onBeforeUnmount(() => {
 }
 
 .sba__token--back {
-  top: calc(50% + 12px);
+  top: 50%;
   background: var(--accent-strong);
   transform: translate(calc(-50% + 18px), -50%);
 }
