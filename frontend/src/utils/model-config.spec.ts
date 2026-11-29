@@ -30,7 +30,7 @@ function memoryStore(seed: Record<string, string> = {}): KeyValueStore & { data:
 const valid: ModelConfig = {
   provider: 'deepseek',
   baseUrl: 'https://api.deepseek.com/v1',
-  apiKey: 'sk-test-123456',
+  apiKey: 'test-api-key-placeholder',
   model: 'deepseek-chat',
   displayName: '我的 DeepSeek',
 }
@@ -82,7 +82,7 @@ describe('model-config', () => {
   })
 
   it('API Key 掩码只保留末四位', () => {
-    expect(maskApiKey('sk-abcdefgh')).toBe('••••••efgh')
+    expect(maskApiKey('demo-key-abcdefgh')).toBe('••••••efgh')
     expect(maskApiKey('ab')).toBe('••')
     expect(maskApiKey('')).toBe('')
   })
@@ -104,7 +104,7 @@ describe('model-config', () => {
     expect(toRequestPayload(valid)).toEqual({
       provider: 'deepseek',
       base_url: 'https://api.deepseek.com/v1',
-      api_key: 'sk-test-123456',
+      api_key: 'test-api-key-placeholder',
       model: 'deepseek-chat',
       display_name: '我的 DeepSeek',
     })
