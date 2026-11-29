@@ -96,7 +96,7 @@ cp .env.example backend/.env     # 然后填 LLM_BASE_URL / LLM_API_KEY / LLM_MO
 | `LLM_API_KEY` | 模型 key，只从环境变量读，不进代码/日志/库 | 走本地模板 |
 | `LLM_MODEL` | 模型名（例 `deepseek-chat`） | 走本地模板 |
 | `LLM_TIMEOUT_S` | 单次超时，失败重试一次（×1.5） | 20 |
-| `LLM_MAX_TOKENS` | 单次回答上限 | 400 |
+| `LLM_MAX_TOKENS` | 单次回答上限（推理模型需留足 reasoning tokens） | 1600 |
 
 - 状态点：`GET /api/health` 的 `llm.enabled` 决定 E 区显示 `AI` 还是 `本地`。
 - 失败链：首字前挂 → 本地模板 + 可重试提示；写了一半断 → 保留内容 + 标「不完整」。

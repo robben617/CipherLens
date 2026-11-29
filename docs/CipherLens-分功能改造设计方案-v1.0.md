@@ -1214,7 +1214,7 @@ BASE_URL = os.getenv("LLM_BASE_URL", "")      # 例：https://api.deepseek.com/v
 API_KEY  = os.getenv("LLM_API_KEY", "")
 MODEL    = os.getenv("LLM_MODEL", "")         # 例：deepseek-chat
 TIMEOUT  = float(os.getenv("LLM_TIMEOUT_S", "20"))
-MAX_TOK  = int(os.getenv("LLM_MAX_TOKENS", "400"))
+MAX_TOK  = int(os.getenv("LLM_MAX_TOKENS", "1600"))
 
 def enabled() -> bool: ...
 async def stream_answer(trace, step_index, question) -> AsyncIterator[dict]: ...

@@ -100,7 +100,7 @@ Swagger UI 的 css/js/favicon 默认从 `cdn.jsdelivr.net` 拉。实测在受限
 | `LLM_API_KEY` | 空 | 只从环境读；不进代码、不进日志、不落库、不回显 |
 | `LLM_MODEL` | 空 | 例 `deepseek-chat` |
 | `LLM_TIMEOUT_S` | `20` | 单次超时；失败重试一次按 ×1.5 |
-| `LLM_MAX_TOKENS` | `400` | 教学场景一段话够用 |
+| `LLM_MAX_TOKENS` | `1600` | 推理模型会先消耗 reasoning tokens，需留足余量 |
 | `VITE_BASE` | `/` | 前端部署在子路径时改（例 `/cipherlens/`） |
 | `VITE_BUILD_TARGET` | 空 | 需要兼容旧浏览器时填（例 `es2019`） |
 | `CIPHERLENS_DB_PATH` | 空 | **预留**：`db.py` 目前固定 `backend/data/cipherlens.db`，改这里暂不生效 |
