@@ -184,6 +184,9 @@ export const useAiStore = defineStore('ai', () => {
           conversation.phase = 'streaming'
           assistant.source = meta.source === 'llm' ? 'llm' : 'local'
           assistant.model = typeof meta.model === 'string' ? meta.model : null
+          if (meta.degraded === true) {
+            conversation.degraded = true
+          }
           if (meta.cache === true) {
             conversation.announcement = '缓存命中'
           }
@@ -225,10 +228,13 @@ export const useAiStore = defineStore('ai', () => {
               typeof data.message === 'string' ? data.message : '联网搜索失败'
           }
         },
-        onDone: () => {
+        onDone: (data) => {
           assistant.streaming = false
           conversation.phase = 'done'
-          conversation.announcement = '回答完成'
+          conversation.degraded = data?.degraded === true
+          conversation.announcement = conversation.degraded
+            ? '模型不可用，已切换本地讲解'
+            : '回答完成'
           activeAbort.delete(page)
         },
         onError: (code, message) => {

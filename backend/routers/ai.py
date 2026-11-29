@@ -87,15 +87,26 @@ def ask_ai(payload: AiAskRequest, request: Request):
                     {"ok": False, "code": error.code, "message": error.message},
                 )
 
+        llm_status = llm_service.public_status()
+        llm_ready = payload.llm is not None or bool(llm_status.get("enabled"))
         wants_agent = payload.llm is None and (
             agent_tools.detect_tool_call(normalized, None, 0) is not None
             or any(hint in normalized for hint in agent_tools.PRACTICE_HINTS)
         )
-        cached = None if (wants_agent or payload.web_search) else get_cached(key)
+        cached = None if (wants_agent or payload.web_search or llm_ready) else get_cached(key)
         llm_degraded = False
 
         if wants_agent:
-            yield sse("meta", {**common, "cache": False})
+            use_backend_llm = bool(llm_status.get("enabled"))
+            yield sse(
+                "meta",
+                {
+                    **common,
+                    "source": "llm" if use_backend_llm else "local",
+                    "model": llm_status.get("model") if use_backend_llm else None,
+                    "cache": False,
+                },
+            )
             content_emitted = False
             try:
                 async for event, data in llm_service.stream_agent_page_answer(
@@ -118,16 +129,23 @@ def ask_ai(payload: AiAskRequest, request: Request):
             except llm_service.LLMUnavailable:
                 pass
 
-        if payload.llm is not None:
-            display = payload.llm.display_name or payload.llm.model
-            yield sse("meta", {**common, "source": "llm", "model": display, "cache": False})
+        if llm_ready:
+            override = payload.llm
+            display = (
+                (override.display_name or override.model)
+                if override is not None
+                else (llm_status.get("model") or "在线模型")
+            )
             emitted = 0
-            try:
+            yield sse("meta", {**common, "source": "llm", "model": display, "cache": False})
+
+            async def emit_llm(active_override):
+                nonlocal emitted
                 async for event, data in llm_service.stream_agent_page_answer(
                     page,
                     clean,
                     normalized,
-                    payload.llm,
+                    active_override,
                     web_results=web_results,
                     tool_input=payload.tool_input,
                 ):
@@ -140,6 +158,19 @@ def ask_ai(payload: AiAskRequest, request: Request):
                         if event in ("block", "token"):
                             emitted += 1
                         yield sse(event, data)
+
+            def degraded_meta(error):
+                logger.warning(
+                    "ai degraded page=%s detail=%s partial=false", page, error.code
+                )
+                return sse(
+                    "meta",
+                    {**common, "source": "local", "model": None, "cache": False, "degraded": True},
+                )
+
+            try:
+                async for frame in emit_llm(override):
+                    yield frame
                 if emitted == 0:
                     raise llm_service.LLMUnavailable(
                         "llm_empty", "模型没有返回内容", retryable=False
@@ -163,15 +194,55 @@ def ask_ai(payload: AiAskRequest, request: Request):
                         },
                     )
                     return
-                logger.warning(
-                    "ai degraded page=%s detail=%s partial=false", page, error.code
-                )
-                llm_degraded = True
-                # 一字未出：改回本地讲解，重新声明来源，前端据此显示「本地」
-                yield sse(
-                    "meta",
-                    {**common, "source": "local", "model": None, "cache": False, "degraded": True},
-                )
+                if override is not None and llm_status.get("enabled"):
+                    # 浏览器里的模型配置可能过期：再给服务端配置一次机会
+                    logger.warning(
+                        "ai override failed page=%s detail=%s retry=backend",
+                        page,
+                        error.code,
+                    )
+                    emitted = 0
+                    yield sse(
+                        "meta",
+                        {
+                            **common,
+                            "source": "llm",
+                            "model": llm_status.get("model") or "在线模型",
+                            "cache": False,
+                        },
+                    )
+                    try:
+                        async for frame in emit_llm(None):
+                            yield frame
+                        if emitted == 0:
+                            raise llm_service.LLMUnavailable(
+                                "llm_empty", "模型没有返回内容", retryable=False
+                            )
+                        logger.info("ai ask page=%s source=llm backend_fallback=1", page)
+                        yield sse("done", {"finish": "stop", "degraded": False})
+                        return
+                    except llm_service.LLMUnavailable as second:
+                        if emitted > 0:
+                            logger.warning(
+                                "ai degraded page=%s detail=%s partial=true",
+                                page,
+                                second.code,
+                            )
+                            yield sse(
+                                "error",
+                                {
+                                    "code": "llm_unavailable",
+                                    "message": second.message,
+                                    "retryable": bool(second.retryable),
+                                    "partial": True,
+                                },
+                            )
+                            return
+                        llm_degraded = True
+                        yield degraded_meta(second)
+                else:
+                    llm_degraded = True
+                    yield degraded_meta(error)
 
         if cached is not None:
             yield sse("meta", {**common, "cache": True})

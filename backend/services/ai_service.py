@@ -207,6 +207,30 @@ def _hex(value: int) -> str:
 
 
 def build_local_blocks(page: str, clean: dict, question: str) -> list[dict]:
+    if is_off_topic(question):
+        return [
+            {
+                "type": "conclusion",
+                "text": "这个问题不在我的讲解范围内：我是 CipherLens 的密码学教学助手，只回答 AES、S 盒、密钥扩展、雪崩效应等密码学问题。",
+            },
+            {
+                "type": "why",
+                "items": [
+                    "如果你问的是本页内容，可以说「讲一下当前这一步」或「为什么雪崩结果接近一半」。",
+                    "如果你在找通用聊天或实时信息，这里没有接入对应的回答能力。",
+                ],
+            },
+            {
+                "type": "next",
+                "text": "换一个密码学问题，或点页面里的推荐问题。",
+            },
+            {
+                "type": "cite",
+                "bytes": [],
+                "refs": [{"label": "范围", "value": "仅密码学", "kind": "stat"}],
+            },
+        ]
+
     if page == "home":
         return [
             {
@@ -427,6 +451,35 @@ _CRYPTO_HINTS = (
     "这一步",
     "当前步",
 )
+_OFF_TOPIC_HINTS = (
+    "几点",
+    "时间",
+    "日期",
+    "几号",
+    "星期",
+    "天气",
+    "新闻",
+    "笑话",
+    "股票",
+    "汇率",
+    "翻译",
+    "写诗",
+    "讲故事",
+    "what time",
+    "weather",
+    "news",
+    "date",
+    "joke",
+    "stock",
+)
+
+
+def is_off_topic(question: str) -> bool:
+    """明显与密码学无关的问题不套页面模板，避免答非所问。"""
+    text = (question or "").strip().lower()
+    if not text or any(hint in text for hint in _CRYPTO_HINTS):
+        return False
+    return any(hint in text for hint in _OFF_TOPIC_HINTS)
 
 
 def is_small_talk(question: str) -> bool:

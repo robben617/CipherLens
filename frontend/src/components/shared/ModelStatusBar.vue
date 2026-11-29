@@ -1,19 +1,36 @@
 <template>
-  <div class="msb" :class="{ 'msb--on': modelStore.configured }" data-model-status>
+  <div
+    class="msb"
+    :class="{ 'msb--on': hasModel && !props.degraded, 'msb--degraded': props.degraded }"
+    data-model-status
+  >
     <span class="msb__dot" aria-hidden="true"></span>
-    <span class="msb__text" data-model-status-text>
-      {{ modelStore.configured ? `模型：${modelStore.label}` : '当前使用本地讲解' }}
-    </span>
+    <span class="msb__text" data-model-status-text>{{ statusText }}</span>
     <button type="button" class="msb__btn" data-model-status-btn @click="modelStore.openDialog()">
-      {{ modelStore.configured ? '模型设置' : '添加模型' }}
+      {{ hasModel ? '模型设置' : '添加模型' }}
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { computed, onMounted } from 'vue'
+import { useHealth } from '../../composables/useHealth'
 import { useModelConfigStore } from '../../stores/model-config'
 
+const props = withDefaults(defineProps<{ degraded?: boolean }>(), { degraded: false })
 const modelStore = useModelConfigStore()
+const { health, probe } = useHealth()
+const hasModel = computed(() => modelStore.configured || health.value.llm)
+const statusText = computed(() => {
+  if (props.degraded) return '模型不可用 · 当前为本地讲解'
+  if (modelStore.configured) return `模型：${modelStore.label}`
+  if (health.value.llm && health.value.model) return `模型：${health.value.model}`
+  return '当前使用本地讲解'
+})
+
+onMounted(() => {
+  void probe()
+})
 </script>
 
 <style scoped>

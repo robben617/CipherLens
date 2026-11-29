@@ -68,7 +68,7 @@
           </p>
         </div>
 
-        <ModelStatusBar class="gai__model" />
+        <ModelStatusBar class="gai__model" :degraded="conversation.degraded" />
 
         <div class="gai__compose">
           <textarea
