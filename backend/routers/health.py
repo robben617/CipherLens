@@ -8,7 +8,7 @@ from fastapi import APIRouter
 
 from services import llm_service
 
-VERSION = "0.1.0"
+VERSION = "3.0.0"
 
 router = APIRouter(prefix="/api", tags=["健康检查"])
 

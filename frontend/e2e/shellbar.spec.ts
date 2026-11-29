@@ -149,5 +149,5 @@ test('工作台顶栏操作仍可用：引导、密钥、K 快捷键', async ({ 
   await expect(page.locator('[data-key-drawer]')).toBeVisible()
   await page.keyboard.press('Escape')
 
-  await expect(page.locator('.shellbar__ver')).toHaveText('v0.1')
+  await expect(page.locator('.shellbar__ver')).toHaveText('v3.0')
 })

@@ -46,7 +46,7 @@
 
     <footer class="foot">
       <span>仅用于学习 AES 原理，不用于加密真实数据</span>
-      <span class="foot__ver">v0.1</span>
+      <span class="foot__ver">v3.0</span>
     </footer>
   </main>
 </template>

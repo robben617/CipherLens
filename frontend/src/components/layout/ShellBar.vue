@@ -35,7 +35,7 @@
       </svg>
     </button>
 
-    <span class="shellbar__ver" aria-hidden="true">v0.1</span>
+    <span class="shellbar__ver" aria-hidden="true">v3.0</span>
   </header>
 </template>
 
