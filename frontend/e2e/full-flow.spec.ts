@@ -159,6 +159,12 @@ test('13. 雪崩：现算、换字节复算、定稿文案与 AI 一致', async 
 
   await page.locator('.av__byte').nth(1).click()
   await page.waitForTimeout(600)
+  await expect(page.locator('[data-empty-result]')).toBeVisible()
+  await expect(page.locator('[data-stat="changed-bits"]')).toHaveCount(0)
+  await run.click()
+  await expect(page.locator('[data-stat="changed-bits"]')).toBeVisible({ timeout: 15000 })
+  await expect(page.locator('[data-flip]')).toContainText('编号 01')
+  await expect(page.locator('[data-flip]')).toContainText('最低位（bit 0）')
   const second = Number(await page.locator('[data-stat="changed-bits"]').innerText())
   expect(second).toBeGreaterThan(0)
   expect(second).not.toBe(first)

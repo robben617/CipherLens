@@ -64,7 +64,7 @@
 
       <div class="av__row av__row--picker">
         <span class="av__label">改哪个字节</span>
-        <p class="av__hint">点一下，翻它的最低位（第 0 位）</p>
+        <p class="av__hint">点一下选择字节；再点「改 1 位看看」翻转它的最低位（第 0 位）</p>
       </div>
 
       <div class="av__bytes" role="group" aria-label="选择要翻转的字节" data-byte-picker>
@@ -82,6 +82,8 @@
           <span class="av__byte-val">{{ hex(value) }}</span>
         </button>
       </div>
+
+      <p class="av__selection" data-selection>当前选择：{{ selectedByteLabel }}</p>
 
       <div class="av__actions">
         <button type="button" class="av__go" data-action="run" :disabled="!ready || running" @click="run(true)">
@@ -109,8 +111,15 @@
       <h2 id="av-verdict" class="av__panel-title">结果</h2>
 
       <p class="av__verdict-line" data-flip>
-        改了 {{ targetLabel }}第 <b>{{ result.byte_index }}</b> 字节的
-        <b>{{ hex(result.input_byte_before) }}</b> → <b>{{ hex(result.input_byte_after) }}</b>
+        把{{ resultTargetLabel }}<b>编号 {{ resultIndexLabel }}</b> 的字节（从 00 开始编号，即第
+        {{ result.byte_index + 1 }} 个字节）的 <b>{{ resultBitLabel }}</b> 从
+        <b>{{ resultBitBefore }}</b> 翻成 <b>{{ resultBitAfter }}</b>：
+        <b>0x{{ hex(result.input_byte_before) }}</b> → <b>0x{{ hex(result.input_byte_after) }}</b>。
+        <span class="av__verdict-soft">其余 7 位不变。</span>
+      </p>
+
+      <p class="av__bit-caption" data-bit-caption>
+        二进制：{{ resultBeforeBinary }} → {{ resultAfterBinary }}
       </p>
 
       <!-- 先给数字，再给证据：62 / 128 是结论，位图是支撑它的东西。
@@ -180,6 +189,13 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <section v-else class="av__result av__result--empty" aria-labelledby="av-empty-title">
+      <h2 id="av-empty-title" class="av__panel-title">结果</h2>
+      <p class="av__empty" data-empty-result>
+        已选择 <b>{{ selectedByteLabel }}</b>，点「改 1 位看看」生成结果。
+      </p>
     </section>
 
     <section v-if="sweep" class="av__sweep" aria-labelledby="av-sweep-title">
@@ -349,14 +365,37 @@ const ready = computed(() => {
   )
 })
 
-const targetLabel = computed(() => (result.value?.target === 'key' ? '密钥' : '明文'))
+const targetLabel = computed(() => ((result.value?.target ?? target.value) === 'key' ? '密钥' : '明文'))
 const percent = computed(() => percentOf(result.value?.rate ?? 0))
+const selectedByteLabel = computed(() => {
+  const value = targetBytes.value[byteIndex.value]
+  if (value === undefined) return `${targetLabel.value}未选择`
+  return `${targetLabel.value}编号 ${String(byteIndex.value).padStart(2, '0')}（0x${hex(value)}）`
+})
+const resultTargetLabel = computed(() => (result.value?.target === 'key' ? '密钥' : '明文'))
+const resultIndexLabel = computed(() => String(result.value?.byte_index ?? 0).padStart(2, '0'))
+const resultBitLabel = computed(() => {
+  const bit = result.value?.bit_index ?? 0
+  return bit === 0 ? '最低位（bit 0）' : `第 ${bit} 位（bit ${bit}）`
+})
+const resultBitBefore = computed(() =>
+  result.value ? (result.value.input_byte_before >> result.value.bit_index) & 1 : 0,
+)
+const resultBitAfter = computed(() =>
+  result.value ? (result.value.input_byte_after >> result.value.bit_index) & 1 : 0,
+)
+const resultBeforeBinary = computed(() => binaryByte(result.value?.input_byte_before ?? 0))
+const resultAfterBinary = computed(() => binaryByte(result.value?.input_byte_after ?? 0))
 
 /** 16 列 × 8 行：一列正好对应密文行的 16 个字节，上下对齐。 */
 const bitColumns = computed(() => splitBits(result.value?.bit_flags ?? []))
 
 function hex(value: number): string {
   return value.toString(16).toUpperCase().padStart(2, '0')
+}
+
+function binaryByte(value: number): string {
+  return value.toString(2).padStart(8, '0').replace(/(.{4})(.{4})/, '$1 $2')
 }
 
 function setTarget(next: 'plaintext' | 'key'): void {
@@ -389,8 +428,7 @@ async function run(scrollToResult = false): Promise<void> {
     }
     result.value = data as AvalancheResult
     if (scrollToResult) {
-      // 只有「点了按钮」才滚：自动重算（改输入、点字节）滚来滚去会很烦。
-      // 移动端首屏塞不下结果区，不滚的话点完像没反应。
+      // 只有「点了按钮」才滚：移动端首屏塞不下结果区，不滚的话点完像没反应。
       await nextTick()
       resultRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
@@ -432,7 +470,6 @@ async function runSweep(): Promise<void> {
   }
 }
 
-let timer: number | undefined
 
 const ai = useAiStore()
 
@@ -471,20 +508,11 @@ watch([plaintext, keyHex, target, byteIndex, result, sweep], syncAiContext, {
 watch([plaintext, keyHex, target, byteIndex], () => {
   sweep.value = null
   sweepNote.value = ''
-  window.clearTimeout(timer)
+  result.value = null
+  error.value = ''
 
-  // 输入一非法就把旧结果撤掉：数字挂在那儿但对应的已经不是这组输入，
-  // 比空着更容易被读错（尤其答辩时有人顺手改了一位问「那这个呢」）。
-  if (!ready.value) {
-    result.value = null
-    error.value = ''
-    return
-  }
-
-  // 输入停手 220ms 再打后端：16 个字节连着点不该发 16 次请求
-  timer = window.setTimeout(() => {
-    void run()
-  }, 220)
+  // 选择或输入一变，旧结果立即作废；只有「改 1 位看看」会重新请求后端。
+  // 这样结果区展示的永远是用户主动计算的那一组设置，不会偷偷跑。
 })
 
 onMounted(() => {
@@ -601,6 +629,12 @@ onMounted(() => {
 }
 
 .av__hint {
+  font-size: var(--fs-micro);
+  color: var(--ink-3);
+}
+
+.av__selection {
+  margin-top: var(--sp-2);
   font-size: var(--fs-micro);
   color: var(--ink-3);
 }
@@ -796,6 +830,26 @@ onMounted(() => {
 
 .av__verdict-soft {
   color: var(--ink-3);
+}
+
+.av__bit-caption {
+  margin-top: var(--sp-1);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+}
+
+.av__empty {
+  margin-top: var(--sp-2);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--ink-2);
+}
+
+.av__empty b {
+  font-family: var(--font-mono);
+  color: var(--ink-1);
 }
 
 .av__compare {
