@@ -544,6 +544,7 @@ onMounted(() => {
   max-width: 1180px;
   margin: 0 auto;
   padding: var(--sp-6);
+  padding-bottom: calc(var(--sp-16) + var(--sp-8));
   background: var(--paper-0);
 }
 
@@ -813,6 +814,7 @@ onMounted(() => {
 
 .av__result {
   margin-top: var(--sp-6);
+  scroll-margin-top: calc(var(--topbar-h) + var(--sp-2));
 }
 
 .av__verdict-line {
